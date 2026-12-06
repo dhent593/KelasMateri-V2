@@ -3,20 +3,38 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
+  AlertTriangle,
   Calendar,
+  Eye,
+  EyeOff,
+  Key,
   KeyRound,
+  Loader2,
   Lock,
   LockOpen,
   Search,
   ShieldAlert,
+  Trash2,
   UserCheck,
 } from "lucide-react";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
+import {
+  adminDeleteUserAction,
+  adminUpdateUserPasswordAction,
+} from "@/app/admin/access/actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { formatDateID, formatRupiah, isTimestampExpired } from "@/lib/utils";
 import type {
@@ -47,6 +65,19 @@ export function AccessControlManager({
     users.find((u) => u.role === "user")?.id || users[0]?.id || ""
   );
   const [busyKey, setBusyKey] = React.useState<string | null>(null);
+
+  // Modal Ubah Password
+  const [passwordModalUser, setPasswordModalUser] =
+    React.useState<Profile | null>(null);
+  const [newPassword, setNewPassword] = React.useState("");
+  const [confirmPassword, setConfirmPassword] = React.useState("");
+  const [showPassword, setShowPassword] = React.useState(false);
+  const [savingPassword, setSavingPassword] = React.useState(false);
+
+  // Modal Konfirmasi Hapus User
+  const [deleteModalUser, setDeleteModalUser] =
+    React.useState<Profile | null>(null);
+  const [deletingUser, setDeletingUser] = React.useState(false);
 
   const filteredUsers = userList.filter((u) => {
     const q = search.toLowerCase();
@@ -213,6 +244,87 @@ export function AccessControlManager({
     }
   }
 
+  function openPasswordModal(user: Profile) {
+    setPasswordModalUser(user);
+    setNewPassword("");
+    setConfirmPassword("");
+    setShowPassword(false);
+  }
+
+  async function handleUpdateUserPassword(e: React.FormEvent) {
+    e.preventDefault();
+    if (!passwordModalUser) return;
+
+    if (newPassword.length < 6) {
+      toast.error("Password baru minimal 6 karakter.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      toast.error("Konfirmasi password tidak cocok.");
+      return;
+    }
+
+    setSavingPassword(true);
+    try {
+      const res = await adminUpdateUserPasswordAction({
+        targetUserId: passwordModalUser.id,
+        newPassword,
+      });
+
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+
+      toast.success(
+        `Password untuk ${passwordModalUser.full_name} berhasil diperbarui.`
+      );
+      setPasswordModalUser(null);
+    } catch {
+      toast.error("Gagal mengubah password user.");
+    } finally {
+      setSavingPassword(false);
+    }
+  }
+
+  async function handleConfirmDeleteUser() {
+    if (!deleteModalUser) return;
+
+    setDeletingUser(true);
+    try {
+      const res = await adminDeleteUserAction({
+        targetUserId: deleteModalUser.id,
+      });
+
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+
+      const deletedId = deleteModalUser.id;
+      const remainingUsers = userList.filter((u) => u.id !== deletedId);
+      setUserList(remainingUsers);
+      setAccessList((prev) => prev.filter((a) => a.user_id !== deletedId));
+      if (selectedUserId === deletedId) {
+        setSelectedUserId(
+          remainingUsers.find((u) => u.role === "user")?.id ||
+            remainingUsers[0]?.id ||
+            ""
+        );
+      }
+
+      toast.success(
+        `User ${deleteModalUser.full_name} (${deleteModalUser.email}) berhasil dihapus.`
+      );
+      setDeleteModalUser(null);
+      router.refresh();
+    } catch {
+      toast.error("Gagal menghapus user.");
+    } finally {
+      setDeletingUser(false);
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div>
@@ -307,20 +419,45 @@ export function AccessControlManager({
                   </p>
                 </div>
 
-                {selectedUser.id !== currentAdminId && (
+                <div className="flex flex-wrap items-center gap-2">
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
-                    disabled={busyKey === `role:${selectedUser.id}`}
-                    onClick={() => handleRoleChange(selectedUser)}
+                    onClick={() => openPasswordModal(selectedUser)}
                   >
-                    <ShieldAlert className="h-3.5 w-3.5" />
-                    {selectedUser.role === "admin"
-                      ? "Ubah ke User"
-                      : "Jadikan Admin"}
+                    <Key className="h-3.5 w-3.5" />
+                    Ubah Password
                   </Button>
-                )}
+
+                  {selectedUser.id !== currentAdminId && (
+                    <>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={busyKey === `role:${selectedUser.id}`}
+                        onClick={() => handleRoleChange(selectedUser)}
+                      >
+                        <ShieldAlert className="h-3.5 w-3.5" />
+                        {selectedUser.role === "admin"
+                          ? "Ubah ke User"
+                          : "Jadikan Admin"}
+                      </Button>
+
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setDeleteModalUser(selectedUser)}
+                        className="border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Hapus User
+                      </Button>
+                    </>
+                  )}
+                </div>
               </CardHeader>
 
               <CardContent className="divide-y divide-slate-100 p-0">
@@ -428,6 +565,147 @@ export function AccessControlManager({
           )}
         </Card>
       </div>
+
+      {/* Modal Ubah Password User */}
+      <Dialog
+        open={Boolean(passwordModalUser)}
+        onOpenChange={(open) => {
+          if (!open) setPasswordModalUser(null);
+        }}
+      >
+        <DialogContent
+          onClose={() => setPasswordModalUser(null)}
+          className="max-w-md"
+        >
+          {passwordModalUser && (
+            <>
+              <DialogHeader>
+                <DialogTitle>Ubah Password User</DialogTitle>
+                <DialogDescription>
+                  Atur password baru untuk{" "}
+                  <strong>{passwordModalUser.full_name}</strong> (
+                  {passwordModalUser.email}).
+                </DialogDescription>
+              </DialogHeader>
+
+              <form onSubmit={handleUpdateUserPassword} className="space-y-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="adminNewPassword">Password Baru</Label>
+                  <div className="relative">
+                    <Input
+                      id="adminNewPassword"
+                      type={showPassword ? "text" : "password"}
+                      placeholder="Minimal 6 karakter"
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      className="pr-10"
+                      required
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                      aria-label="Tampilkan password"
+                    >
+                      {showPassword ? (
+                        <EyeOff className="h-4 w-4" />
+                      ) : (
+                        <Eye className="h-4 w-4" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="adminConfirmPassword">
+                    Konfirmasi Password Baru
+                  </Label>
+                  <Input
+                    id="adminConfirmPassword"
+                    type={showPassword ? "text" : "password"}
+                    placeholder="Ulangi password baru"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    required
+                  />
+                </div>
+
+                <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={savingPassword}
+                    onClick={() => setPasswordModalUser(null)}
+                  >
+                    Batal
+                  </Button>
+                  <Button type="submit" disabled={savingPassword}>
+                    {savingPassword && (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    )}
+                    Simpan Password Baru
+                  </Button>
+                </div>
+              </form>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal Konfirmasi Hapus User */}
+      <Dialog
+        open={Boolean(deleteModalUser)}
+        onOpenChange={(open) => {
+          if (!open) setDeleteModalUser(null);
+        }}
+      >
+        <DialogContent
+          onClose={() => setDeleteModalUser(null)}
+          className="max-w-md"
+        >
+          {deleteModalUser && (
+            <>
+              <DialogHeader>
+                <DialogTitle className="flex items-center gap-2 text-red-700">
+                  <AlertTriangle className="h-5 w-5 text-red-600" />
+                  Hapus Akun User?
+                </DialogTitle>
+                <DialogDescription>
+                  Anda akan menghapus akun{" "}
+                  <strong>{deleteModalUser.full_name}</strong> (
+                  {deleteModalUser.email}). Seluruh riwayat ujian, bukti
+                  pembayaran, dan akses paket milik user ini akan dihapus
+                  permanen.
+                </DialogDescription>
+              </DialogHeader>
+
+              <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={deletingUser}
+                  onClick={() => setDeleteModalUser(null)}
+                >
+                  Batal
+                </Button>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  disabled={deletingUser}
+                  onClick={handleConfirmDeleteUser}
+                >
+                  {deletingUser ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Trash2 className="h-4 w-4" />
+                  )}
+                  Ya, Hapus User
+                </Button>
+              </div>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

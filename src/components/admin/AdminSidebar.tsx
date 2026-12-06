@@ -10,6 +10,7 @@ import {
   KeyRound,
   LayoutDashboard,
   Menu,
+  Radio,
   Settings,
   X,
 } from "lucide-react";
@@ -41,6 +42,11 @@ export function AdminSidebar({
       href: "/admin/packages",
       label: "Paket & Soal",
       icon: BookOpen,
+    },
+    {
+      href: "/admin/live",
+      label: "Live Quiz",
+      icon: Radio,
     },
     {
       href: "/admin/payments",

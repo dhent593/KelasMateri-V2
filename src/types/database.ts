@@ -100,3 +100,53 @@ export interface PaymentSettings {
   whatsapp_number: string;
   updated_at: string;
 }
+
+export type LiveMode = "host_paced" | "self_paced";
+export type LiveScoringMode = "speed_bonus" | "standard";
+export type LiveSessionStatus =
+  | "lobby"
+  | "in_progress"
+  | "question_review"
+  | "finished";
+
+export interface LiveSession {
+  id: string;
+  package_id: string;
+  room_code: string;
+  title: string;
+  mode: LiveMode;
+  scoring_mode: LiveScoringMode;
+  status: LiveSessionStatus;
+  question_ids: string[];
+  current_question_index: number;
+  seconds_per_question: number;
+  total_duration_minutes: number;
+  question_started_at: string | null;
+  created_by: string;
+  created_at: string;
+  finished_at: string | null;
+}
+
+export interface LiveParticipant {
+  id: string;
+  session_id: string;
+  user_id: string;
+  display_name: string;
+  total_score: number;
+  correct_count: number;
+  answered_count: number;
+  last_answered_at: string | null;
+  joined_at: string;
+}
+
+export interface LiveAnswer {
+  id: string;
+  session_id: string;
+  participant_id: string;
+  question_id: string;
+  selected_option: OptionKey;
+  is_correct: boolean;
+  points_earned: number;
+  answered_at: string;
+}
+

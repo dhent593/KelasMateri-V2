@@ -7,6 +7,7 @@ import {
   BookOpen,
   CreditCard,
   Menu,
+  Radio,
   Shield,
   User,
   X,
@@ -22,6 +23,7 @@ export function UserNavbar({ profile }: { profile: Profile }) {
 
   const navItems = [
     { href: "/dashboard", label: "Katalog Soal", icon: BookOpen },
+    { href: "/dashboard/live", label: "Live Quiz", icon: Radio },
     { href: "/dashboard/payment", label: "Pembayaran", icon: CreditCard },
     { href: "/dashboard/profile", label: "Profil & Nilai", icon: User },
   ];

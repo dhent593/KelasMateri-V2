@@ -69,3 +69,7 @@ export function buildStorageFileName(ext: string): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
 }
 
+export function getNowTimestamp(): number {
+  return Date.now();
+}
+
