@@ -1011,9 +1011,19 @@ export default async function LandingPage() {
             </div>
           </div>
 
-          <div className="mt-8 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-center text-[11px] text-slate-500">
+          <div className="mt-8 rounded-xl border border-blue-100 bg-[#F2F7FF] px-5 py-3.5 text-center text-xs leading-relaxed text-slate-600">
             KelasMateri adalah platform bimbingan dan latihan soal independen
-            untuk membantu persiapan peserta secara terstruktur.
+            untuk membantu persiapan peserta secara terstruktur dan bukan situs
+            resmi pemerintah. Pendaftaran CASN resmi hanya melalui{" "}
+            <a
+              href="https://sscasn.bkn.go.id"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-bold text-[#1D63EC] hover:underline"
+            >
+              sscasn.bkn.go.id
+            </a>
+            .
           </div>
 
           <div className="mt-6 flex flex-col items-center justify-between gap-2 border-t border-slate-100 pt-6 text-xs text-slate-500 sm:flex-row">
