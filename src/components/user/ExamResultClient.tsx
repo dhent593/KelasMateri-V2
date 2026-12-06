@@ -91,23 +91,23 @@ export function ExamResultClient({
               </span>
             </div>
             <div className="flex items-baseline gap-3">
-              <span className="text-4xl font-extrabold">
+              <span className="tabular-nums font-mono text-4xl font-extrabold">
                 {Number(attempt.score)}
               </span>
-              <span className="text-sm text-blue-200">/ 100</span>
+              <span className="tabular-nums text-sm text-blue-200">/ 100</span>
             </div>
           </div>
 
           <div className="mt-4 flex flex-wrap gap-3 sm:mt-0">
             <div className="rounded-lg bg-white/10 px-4 py-2.5 text-center">
               <p className="text-[11px] text-blue-200">Benar</p>
-              <p className="text-lg font-extrabold text-emerald-300">
+              <p className="tabular-nums font-mono text-lg font-extrabold text-emerald-300">
                 {attempt.correct_count}
               </p>
             </div>
             <div className="rounded-lg bg-white/10 px-4 py-2.5 text-center">
               <p className="text-[11px] text-blue-200">Salah / Kosong</p>
-              <p className="text-lg font-extrabold text-red-300">
+              <p className="tabular-nums font-mono text-lg font-extrabold text-red-300">
                 {wrongOrEmptyCount}
               </p>
             </div>

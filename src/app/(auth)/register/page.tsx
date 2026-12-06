@@ -80,7 +80,7 @@ export default function RegisterPage() {
     <div className="min-h-screen flex flex-col bg-[#F8FAFC]">
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
-          <BrandLogo />
+          <BrandLogo showTagline={false} />
           <Link
             href="/"
             className="text-sm font-medium text-slate-600 hover:text-[#0A2558]"
@@ -91,16 +91,16 @@ export default function RegisterPage() {
       </header>
 
       <main className="flex flex-1 flex-col items-center justify-center px-4 py-12">
-        <Card className="w-full max-w-md border-slate-200 shadow-sm">
-          <CardHeader className="space-y-2 pb-4 text-center">
-            <CardTitle className="text-2xl font-extrabold text-[#0A2558]">
+        <Card className="w-full max-w-md rounded-2xl border-slate-200/80 shadow-[0_14px_38px_rgba(15,23,42,0.06)]">
+          <CardHeader className="space-y-2 px-6 pt-8 pb-4 text-center">
+            <CardTitle className="text-[26px] font-extrabold tracking-tight text-[#0F172A]">
               Daftar Akun Gratis
             </CardTitle>
             <p className="text-sm text-slate-600">
               Mulai kerjakan paket soal gratis dan pantau hasil ujianmu.
             </p>
           </CardHeader>
-          <CardContent>
+          <CardContent className="px-6 pb-7">
             {needsConfirmation ? (
               <div className="space-y-4 rounded-xl border border-emerald-200 bg-emerald-50 p-5 text-center">
                 <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-600" />
@@ -138,7 +138,7 @@ export default function RegisterPage() {
                     id="email"
                     type="email"
                     autoComplete="email"
-                    placeholder="nama@email.com"
+                    placeholder="Masukkan Email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     required

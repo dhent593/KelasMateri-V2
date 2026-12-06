@@ -217,7 +217,7 @@ export function CatExamClient({
         <div className="flex flex-wrap items-center gap-3">
           {pkg.use_timer ? (
             <div
-              className={`inline-flex items-center gap-2 rounded-lg border px-3.5 py-2 font-mono text-sm font-bold ${
+              className={`tabular-nums inline-flex items-center gap-2 rounded-lg border px-3.5 py-2 font-mono text-sm font-bold ${
                 remainingSeconds <= 300
                   ? "border-red-200 bg-red-50 text-red-700"
                   : "border-blue-200 bg-blue-50 text-[#0A2558]"
@@ -251,7 +251,7 @@ export function CatExamClient({
           <Card>
             <CardContent className="p-5 sm:p-6 space-y-5">
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                <span className="inline-flex items-center rounded-lg bg-[#0A2558] px-3 py-1 text-xs font-bold text-white">
+                <span className="tabular-nums inline-flex items-center rounded-lg bg-[#0A2558] px-3 py-1 text-xs font-bold text-white">
                   Soal No. {currentIndex + 1} / {questions.length}
                 </span>
 
@@ -466,7 +466,7 @@ export function CatExamClient({
                       key={q.id}
                       type="button"
                       onClick={() => setCurrentIndex(idx)}
-                      className={`h-10 rounded-lg border text-xs font-bold transition-all cursor-pointer ${colorClass} ${
+                      className={`tabular-nums font-mono h-10 rounded-lg border text-xs font-bold transition-all cursor-pointer ${colorClass} ${
                         isCurrent ? "ring-2 ring-[#0A2558] ring-offset-1" : ""
                       }`}
                     >

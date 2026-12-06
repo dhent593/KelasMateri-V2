@@ -17,14 +17,23 @@
   --color-border: var(--border);
   --color-navy: var(--navy);
   --color-primary: var(--primary);
-  --font-sans: "Segoe UI", Inter, ui-sans-serif, system-ui, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-sans: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 76px;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
 @keyframes pageEnter {
@@ -58,6 +67,17 @@ body {
   }
 }
 
+@keyframes menuSlideDown {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .animate-page-enter {
   animation: pageEnter 220ms cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -70,10 +90,18 @@ body {
   animation: dialogContentIn 210ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+.animate-menu-down {
+  animation: menuSlideDown 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
   .animate-page-enter,
   .animate-dialog-backdrop,
-  .animate-dialog-content {
+  .animate-dialog-content,
+  .animate-menu-down {
     animation: none;
   }
 }
