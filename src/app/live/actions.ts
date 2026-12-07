@@ -347,17 +347,8 @@ export async function getLiveParticipantPayloadAction(
 
   const session = sessionData as LiveSession;
 
-  // Pastikan user terdaftar sebagai peserta (aman saat refresh atau buka link langsung)
-  await admin.from("live_participants").upsert(
-    {
-      session_id: session.id,
-      user_id: auth.userId,
-      display_name: auth.fullName,
-    },
-    { onConflict: "session_id,user_id", ignoreDuplicates: true }
-  );
-
-  const [participantsRes, meRes] = await Promise.all([
+  // Cek kepesertaan; insert hanya jika belum ada agar tidak memicu write berulang tiap sync
+  const [participantsRes, existingMeRes] = await Promise.all([
     admin
       .from("live_participants")
       .select("*")
@@ -370,10 +361,32 @@ export async function getLiveParticipantPayloadAction(
       .select("*")
       .eq("session_id", session.id)
       .eq("user_id", auth.userId)
-      .single(),
+      .maybeSingle(),
   ]);
 
-  const participant = meRes.data as LiveParticipant | null;
+  let participant = existingMeRes.data as LiveParticipant | null;
+  let participants = (participantsRes.data as LiveParticipant[]) ?? [];
+
+  if (!participant) {
+    const { data: insertedMe } = await admin
+      .from("live_participants")
+      .upsert(
+        {
+          session_id: session.id,
+          user_id: auth.userId,
+          display_name: auth.fullName,
+        },
+        { onConflict: "session_id,user_id" }
+      )
+      .select("*")
+      .single();
+
+    participant = insertedMe as LiveParticipant | null;
+    if (participant && !participants.some((p) => p.id === participant!.id)) {
+      participants = [...participants, participant];
+    }
+  }
+
   if (!participant) {
     return { ok: false, error: "Gagal memuat data peserta." };
   }
@@ -438,7 +451,7 @@ export async function getLiveParticipantPayloadAction(
       session,
       serverNowMs: Date.now(),
       participant,
-      participants: (participantsRes.data as LiveParticipant[]) ?? [],
+      participants,
       questions,
       myAnswers,
       solutions,
@@ -510,24 +523,6 @@ export async function submitLiveAnswerAction(input: {
     }
   }
 
-  // Cek jika sudah menjawab sebelumnya (idempoten saat double-click / refresh)
-  const { data: existingAns } = await admin
-    .from("live_answers")
-    .select("*")
-    .eq("participant_id", participant.id)
-    .eq("question_id", input.questionId)
-    .maybeSingle();
-
-  if (existingAns) {
-    return {
-      ok: true,
-      answer: existingAns as LiveAnswer,
-      totalScore: participant.total_score,
-      correctCount: participant.correct_count,
-      answeredCount: participant.answered_count,
-    };
-  }
-
   const nowMs = Date.now();
   const startedMs = session.question_started_at
     ? new Date(session.question_started_at).getTime()
@@ -536,7 +531,7 @@ export async function submitLiveAnswerAction(input: {
     session.mode === "host_paced"
       ? session.seconds_per_question * 1000
       : session.total_duration_minutes * 60 * 1000;
-  const graceMs = 3000;
+  const graceMs = 5000;
 
   if (nowMs > startedMs + totalWindowMs + graceMs) {
     return { ok: false, error: "Waktu pengerjaan sudah habis." };
@@ -564,20 +559,25 @@ export async function submitLiveAnswerAction(input: {
     }
   }
 
-  const { data: insertedAns, error: insErr } = await admin
+  // Upsert agar user bebas mengganti jawaban selama waktu masih berjalan
+  const { data: savedAns, error: insErr } = await admin
     .from("live_answers")
-    .insert({
-      session_id: session.id,
-      participant_id: participant.id,
-      question_id: input.questionId,
-      selected_option: input.selectedOption,
-      is_correct: isCorrect,
-      points_earned: pointsEarned,
-    })
+    .upsert(
+      {
+        session_id: session.id,
+        participant_id: participant.id,
+        question_id: input.questionId,
+        selected_option: input.selectedOption,
+        is_correct: isCorrect,
+        points_earned: pointsEarned,
+        answered_at: new Date().toISOString(),
+      },
+      { onConflict: "participant_id,question_id" }
+    )
     .select("*")
     .single();
 
-  if (insErr || !insertedAns) {
+  if (insErr || !savedAns) {
     return {
       ok: false,
       error: insErr?.message || "Gagal menyimpan jawaban.",
@@ -587,7 +587,7 @@ export async function submitLiveAnswerAction(input: {
   // Hitung ulang total skor dari tabel live_answers agar 100% konsisten
   const { data: allMyAns } = await admin
     .from("live_answers")
-    .select("is_correct, points_earned, answered_at")
+    .select("is_correct, points_earned")
     .eq("participant_id", participant.id);
 
   const totalScore = (allMyAns ?? []).reduce(
@@ -609,7 +609,7 @@ export async function submitLiveAnswerAction(input: {
 
   return {
     ok: true,
-    answer: insertedAns as LiveAnswer,
+    answer: savedAns as LiveAnswer,
     totalScore,
     correctCount,
     answeredCount,

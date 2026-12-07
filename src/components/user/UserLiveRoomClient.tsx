@@ -25,7 +25,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import type { LiveSession, OptionKey } from "@/types/database";
+import type { LiveParticipant, LiveSession, OptionKey } from "@/types/database";
 
 function formatSecs(totalSeconds: number): string {
   const safe = Math.max(0, totalSeconds);
@@ -34,12 +34,37 @@ function formatSecs(totalSeconds: number): string {
   return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 }
 
+function sortParticipants(list: LiveParticipant[]): LiveParticipant[] {
+  return [...list].sort((a, b) => {
+    if (b.total_score !== a.total_score) return b.total_score - a.total_score;
+    if (b.correct_count !== a.correct_count) {
+      return b.correct_count - a.correct_count;
+    }
+    const ta = a.last_answered_at
+      ? new Date(a.last_answered_at).getTime()
+      : Number.MAX_SAFE_INTEGER;
+    const tb = b.last_answered_at
+      ? new Date(b.last_answered_at).getTime()
+      : Number.MAX_SAFE_INTEGER;
+    return ta - tb;
+  });
+}
+
 export function UserLiveRoomClient({
   initialData,
 }: {
   initialData: LiveParticipantPayload;
 }) {
   const [data, setData] = React.useState<LiveParticipantPayload>(initialData);
+  const [draftSelections, setDraftSelections] = React.useState<
+    Record<string, OptionKey>
+  >(() => {
+    const map: Record<string, OptionKey> = {};
+    for (const ans of initialData.myAnswers) {
+      map[ans.question_id] = ans.selected_option;
+    }
+    return map;
+  });
   const [selfIndex, setSelfIndex] = React.useState(() => {
     if (
       initialData.session.mode === "self_paced" &&
@@ -55,14 +80,32 @@ export function UserLiveRoomClient({
     }
     return 0;
   });
-  const [submittingQId, setSubmittingQId] = React.useState<string | null>(null);
+  const [syncState, setSyncState] = React.useState<"idle" | "saving" | "saved">(
+    "idle"
+  );
   const [remainingSeconds, setRemainingSeconds] = React.useState(0);
   const [zoomImageUrl, setZoomImageUrl] = React.useState<string | null>(null);
 
   const serverOffsetRef = React.useRef(0);
+  const debounceTimersRef = React.useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const lastSubmittedRef = React.useRef<Record<string, OptionKey>>({});
+  const draftSelectionsRef = React.useRef(draftSelections);
+
   React.useEffect(() => {
     serverOffsetRef.current = data.serverNowMs - Date.now();
   }, [data.serverNowMs]);
+
+  React.useEffect(() => {
+    draftSelectionsRef.current = draftSelections;
+  }, [draftSelections]);
+
+  React.useEffect(() => {
+    const map: Record<string, OptionKey> = {};
+    for (const ans of data.myAnswers) {
+      map[ans.question_id] = ans.selected_option;
+    }
+    lastSubmittedRef.current = map;
+  }, [data.myAnswers]);
 
   const { session, participant, participants, questions, myAnswers, solutions } =
     data;
@@ -71,10 +114,67 @@ export function UserLiveRoomClient({
     const res = await getLiveParticipantPayloadAction(session.room_code);
     if (res.ok) {
       setData(res.data);
+      setDraftSelections((prev) => {
+        const merged = { ...prev };
+        for (const ans of res.data.myAnswers) {
+          if (!merged[ans.question_id]) {
+            merged[ans.question_id] = ans.selected_option;
+          }
+        }
+        return merged;
+      });
     }
   }, [session.room_code]);
 
-  // Countdown timer sinkron dengan server
+  const flushAnswerToServer = React.useCallback(
+    async (questionId: string, option: OptionKey, silent = true) => {
+      if (lastSubmittedRef.current[questionId] === option) return;
+
+      setSyncState("saving");
+      try {
+        const res = await submitLiveAnswerAction({
+          sessionId: session.id,
+          questionId,
+          selectedOption: option,
+        });
+
+        if (!res.ok) {
+          if (!silent) toast.error(res.error);
+          setSyncState("idle");
+          return;
+        }
+
+        lastSubmittedRef.current[questionId] = option;
+        setData((prev) => {
+          const exists = prev.myAnswers.some(
+            (a) => a.question_id === questionId
+          );
+          const nextAnswers = exists
+            ? prev.myAnswers.map((a) =>
+                a.question_id === questionId ? res.answer : a
+              )
+            : [...prev.myAnswers, res.answer];
+
+          return {
+            ...prev,
+            myAnswers: nextAnswers,
+            participant: {
+              ...prev.participant,
+              total_score: res.totalScore,
+              correct_count: res.correctCount,
+              answered_count: res.answeredCount,
+            },
+          };
+        });
+        setSyncState("saved");
+      } catch {
+        setSyncState("idle");
+      }
+    },
+    [session.id]
+  );
+
+  // Countdown timer sinkron dengan server + auto-flush jika waktu habis
   React.useEffect(() => {
     if (session.status !== "in_progress" || !session.question_started_at) {
       return;
@@ -88,9 +188,21 @@ export function UserLiveRoomClient({
 
     const tick = () => {
       const approxServerNow = Date.now() + serverOffsetRef.current;
-      setRemainingSeconds(
-        Math.max(0, Math.ceil((endMs - approxServerNow) / 1000))
-      );
+      const left = Math.max(0, Math.ceil((endMs - approxServerNow) / 1000));
+      setRemainingSeconds(left);
+
+      if (left <= 0) {
+        // Pastikan semua pilihan draft yang belum sempat tersinkron langsung terkirim
+        for (const [qId, opt] of Object.entries(draftSelectionsRef.current)) {
+          if (lastSubmittedRef.current[qId] !== opt) {
+            if (debounceTimersRef.current[qId]) {
+              clearTimeout(debounceTimersRef.current[qId]);
+              delete debounceTimersRef.current[qId];
+            }
+            void flushAnswerToServer(qId, opt, true);
+          }
+        }
+      }
     };
 
     const initTimer = setTimeout(tick, 0);
@@ -105,9 +217,12 @@ export function UserLiveRoomClient({
     session.question_started_at,
     session.seconds_per_question,
     session.total_duration_minutes,
+    flushAnswerToServer,
   ]);
 
-  // Supabase Realtime: dengarkan perubahan live_sessions (start/next/review/finish) dan live_participants
+  // Supabase Realtime:
+  // - live_sessions UPDATE -> ambil soal/pembahasan baru
+  // - live_participants * -> update state lokal langsung (0ms tanpa server action!)
   React.useEffect(() => {
     const supabase = createClient();
 
@@ -135,8 +250,34 @@ export function UserLiveRoomClient({
           table: "live_participants",
           filter: `session_id=eq.${session.id}`,
         },
-        () => {
-          void refreshPayload();
+        (payload) => {
+          if (payload.eventType === "DELETE") {
+            const oldId = (payload.old as { id?: string }).id;
+            if (oldId) {
+              setData((prev) => ({
+                ...prev,
+                participants: prev.participants.filter((p) => p.id !== oldId),
+              }));
+            }
+            return;
+          }
+          const incoming = payload.new as LiveParticipant;
+          setData((prev) => {
+            const exists = prev.participants.some((p) => p.id === incoming.id);
+            const nextList = exists
+              ? prev.participants.map((p) =>
+                  p.id === incoming.id ? incoming : p
+                )
+              : [...prev.participants, incoming];
+            return {
+              ...prev,
+              participant:
+                incoming.id === prev.participant.id
+                  ? incoming
+                  : prev.participant,
+              participants: sortParticipants(nextList),
+            };
+          });
         }
       )
       .subscribe();
@@ -145,13 +286,21 @@ export function UserLiveRoomClient({
       if (session.status !== "finished") {
         void refreshPayload();
       }
-    }, 4500);
+    }, 15000);
 
     return () => {
       clearInterval(fallbackInterval);
       void supabase.removeChannel(channel);
     };
   }, [session.id, session.status, refreshPayload]);
+
+  // Cleanup pending debounce timers on unmount
+  React.useEffect(() => {
+    const timers = debounceTimersRef.current;
+    return () => {
+      Object.values(timers).forEach(clearTimeout);
+    };
+  }, []);
 
   const displayRemainingSeconds =
     session.status === "in_progress" && session.question_started_at
@@ -163,41 +312,26 @@ export function UserLiveRoomClient({
     ? session.question_ids.length
     : questions.length;
 
-  async function handleSelectOption(questionId: string, option: OptionKey) {
-    if (answerMap.has(questionId) || submittingQId) return;
-
-    setSubmittingQId(questionId);
-    try {
-      const res = await submitLiveAnswerAction({
-        sessionId: session.id,
-        questionId,
-        selectedOption: option,
-      });
-
-      if (!res.ok) {
-        toast.error(res.error);
-        return;
-      }
-
-      setData((prev) => ({
-        ...prev,
-        myAnswers: [...prev.myAnswers, res.answer],
-        participant: {
-          ...prev.participant,
-          total_score: res.totalScore,
-          correct_count: res.correctCount,
-          answered_count: res.answeredCount,
-        },
-      }));
-
-      if (session.mode === "host_paced") {
-        toast.success("Jawaban terkunci! Menunggu soal berikutnya.");
-      }
-    } catch {
-      toast.error("Gagal mengirim jawaban.");
-    } finally {
-      setSubmittingQId(null);
+  function handleSelectOption(questionId: string, option: OptionKey) {
+    if (
+      session.status !== "in_progress" ||
+      (displayRemainingSeconds <= 0 && session.question_started_at !== null)
+    ) {
+      return;
     }
+
+    // 1. Update pilihan seketika (0ms, tanpa mengunci tombol!)
+    setDraftSelections((prev) => ({ ...prev, [questionId]: option }));
+    setSyncState("saving");
+
+    // 2. Debounce 350ms agar saat user ganti jawaban berulang tidak membanjiri server
+    if (debounceTimersRef.current[questionId]) {
+      clearTimeout(debounceTimersRef.current[questionId]);
+    }
+    debounceTimersRef.current[questionId] = setTimeout(() => {
+      delete debounceTimersRef.current[questionId];
+      void flushAnswerToServer(questionId, option, false);
+    }, 350);
   }
 
   const myRank =
@@ -300,7 +434,6 @@ export function UserLiveRoomClient({
           <Badge variant="success">Live Quiz Selesai</Badge>
         </div>
 
-        {/* Personal Result Banner */}
         <Card className="overflow-hidden">
           <div className="bg-[#0A2558] p-6 text-white sm:flex sm:items-center sm:justify-between">
             <div className="space-y-1">
@@ -332,7 +465,6 @@ export function UserLiveRoomClient({
           </div>
         </Card>
 
-        {/* Leaderboard */}
         <Card>
           <CardHeader className="border-b border-slate-100">
             <CardTitle className="flex items-center gap-2">
@@ -384,7 +516,6 @@ export function UserLiveRoomClient({
           </CardContent>
         </Card>
 
-        {/* Pembahasan */}
         {questions.length > 0 && (
           <div className="space-y-4">
             <h2 className="text-lg font-bold text-[#0A2558]">
@@ -449,7 +580,10 @@ export function UserLiveRoomClient({
       ? questions[0] ?? null
       : questions[selfIndex] ?? questions[0] ?? null;
 
-  const activeAnswer = activeQuestion
+  const activeDraftChoice = activeQuestion
+    ? draftSelections[activeQuestion.id]
+    : undefined;
+  const activeSavedAnswer = activeQuestion
     ? answerMap.get(activeQuestion.id)
     : undefined;
   const activeSolution = activeQuestion
@@ -459,7 +593,11 @@ export function UserLiveRoomClient({
   const allSelfAnswered =
     session.mode === "self_paced" &&
     questions.length > 0 &&
-    questions.every((q) => answerMap.has(q.id));
+    questions.every((q) => Boolean(draftSelections[q.id]));
+
+  const isTimeClosed =
+    session.status !== "in_progress" ||
+    (displayRemainingSeconds <= 0 && session.question_started_at !== null);
 
   return (
     <div className="mx-auto max-w-4xl space-y-5">
@@ -473,7 +611,7 @@ export function UserLiveRoomClient({
             <Badge variant="navy" className="tabular-nums">
               {session.mode === "host_paced"
                 ? `Soal ${session.current_question_index + 1} / ${totalQuestionsCount}`
-                : `Terjawab ${myAnswers.length} / ${totalQuestionsCount}`}
+                : `Terjawab ${Object.keys(draftSelections).length} / ${totalQuestionsCount}`}
             </Badge>
           </div>
           <p className="tabular-nums mt-0.5 text-xs text-slate-500">
@@ -482,6 +620,8 @@ export function UserLiveRoomClient({
               {participant.total_score} poin
             </strong>{" "}
             &bull; Peringkat #{myRank}
+            {syncState === "saving" && " • Menyimpan..."}
+            {syncState === "saved" && " • Tersimpan"}
           </p>
         </div>
 
@@ -529,25 +669,20 @@ export function UserLiveRoomClient({
               )
                 .filter((opt) => opt.text)
                 .map((opt) => {
-                  const isPicked = activeAnswer?.selected_option === opt.key;
+                  const isPicked = activeDraftChoice === opt.key;
                   const isKey = activeSolution?.correct_option === opt.key;
                   const isWrongPicked =
                     Boolean(activeSolution) && isPicked && !isKey;
-                  const isLocked =
-                    Boolean(activeAnswer) ||
-                    session.status !== "in_progress" ||
-                    (displayRemainingSeconds <= 0 &&
-                      session.question_started_at !== null);
 
                   return (
                     <button
                       key={opt.key}
                       type="button"
-                      disabled={isLocked || submittingQId !== null}
+                      disabled={isTimeClosed}
                       onClick={() =>
                         handleSelectOption(activeQuestion.id, opt.key)
                       }
-                      className={`flex items-start gap-3 rounded-xl border p-4 text-left text-sm transition-all cursor-pointer disabled:cursor-default ${
+                      className={`flex items-start gap-3 rounded-xl border p-4 text-left text-sm transition-colors cursor-pointer disabled:cursor-default ${
                         isKey
                           ? "border-emerald-400 bg-emerald-50 font-semibold text-emerald-950"
                           : isWrongPicked
@@ -576,36 +711,34 @@ export function UserLiveRoomClient({
                 })}
             </div>
 
-            {/* Locked Status while Waiting in host_paced */}
             {session.status === "in_progress" &&
               session.mode === "host_paced" &&
-              activeAnswer && (
-                <div className="rounded-xl border border-blue-100 bg-blue-50/70 p-4 text-center text-xs font-semibold text-[#0A2558] sm:text-sm">
-                  Jawaban <strong>{activeAnswer.selected_option}</strong>{" "}
-                  terkunci! Menunggu Admin menampilkan pembahasan atau lanjut ke
-                  soal berikutnya...
+              activeDraftChoice && (
+                <div className="rounded-xl border border-blue-100 bg-blue-50/70 p-3.5 text-center text-xs font-medium text-[#0A2558] sm:text-sm">
+                  Pilihan saat ini: <strong>{activeDraftChoice}</strong>. Anda
+                  masih bisa mengganti jawaban sebelum waktu habis atau Admin
+                  melanjutkan soal.
                 </div>
               )}
 
-            {/* Review Solution in question_review */}
             {session.status === "question_review" && activeSolution && (
               <div
                 className={`rounded-xl border p-4 space-y-2 ${
-                  activeAnswer?.is_correct
+                  activeSavedAnswer?.is_correct
                     ? "border-emerald-200 bg-emerald-50"
                     : "border-amber-200 bg-amber-50"
                 }`}
               >
                 <div className="flex items-center justify-between gap-2 text-sm font-bold">
-                  {activeAnswer?.is_correct ? (
+                  {activeSavedAnswer?.is_correct ? (
                     <span className="inline-flex items-center gap-1.5 text-emerald-900">
                       <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                      Jawaban Benar! (+{activeAnswer.points_earned} poin)
+                      Jawaban Benar! (+{activeSavedAnswer.points_earned} poin)
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1.5 text-slate-900">
                       <XCircle className="h-4 w-4 text-red-600" />
-                      {activeAnswer
+                      {activeSavedAnswer
                         ? `Kurang Tepat — Kunci: ${activeSolution.correct_option}`
                         : `Waktu Habis — Kunci: ${activeSolution.correct_option}`}
                     </span>
@@ -619,13 +752,12 @@ export function UserLiveRoomClient({
               </div>
             )}
 
-            {/* Self-Paced Navigation */}
             {session.mode === "self_paced" && (
               <div className="space-y-4 border-t border-slate-100 pt-4">
                 {allSelfAnswered && (
                   <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-center text-xs font-semibold text-emerald-900 sm:text-sm">
-                    Anda telah menjawab semua soal! Menunggu Admin mengakhiri
-                    sesi untuk melihat peringkat akhir &amp; pembahasan.
+                    Anda telah menjawab semua soal! Anda masih bisa mengganti
+                    jawaban sebelum waktu habis atau Admin mengakhiri sesi.
                   </div>
                 )}
 
@@ -642,7 +774,7 @@ export function UserLiveRoomClient({
 
                   <div className="flex flex-wrap justify-center gap-1.5">
                     {questions.map((q, idx) => {
-                      const answered = answerMap.has(q.id);
+                      const answered = Boolean(draftSelections[q.id]);
                       const isCurrent = idx === selfIndex;
                       return (
                         <button
@@ -691,7 +823,6 @@ export function UserLiveRoomClient({
         </Card>
       )}
 
-      {/* Top 5 Live Standings during question_review or self_paced */}
       {(session.status === "question_review" ||
         session.mode === "self_paced") && (
         <Card>
@@ -725,7 +856,6 @@ export function UserLiveRoomClient({
         </Card>
       )}
 
-      {/* Zoom Image Modal */}
       <Dialog
         open={Boolean(zoomImageUrl)}
         onOpenChange={(open) => {
