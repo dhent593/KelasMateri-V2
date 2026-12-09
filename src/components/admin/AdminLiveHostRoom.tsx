@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
+import { getQuestionOptions } from "@/lib/utils";
 import {
   finishLiveSessionAction,
   nextLiveQuestionAction,
@@ -32,7 +33,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type {
   LiveParticipant,
   LiveSession,
-  OptionKey,
   QuestionWithAnswer,
 } from "@/types/database";
 
@@ -540,37 +540,43 @@ export function AdminLiveHostRoom({
                     )}
 
                     <div className="grid gap-2 sm:grid-cols-2">
-                      {(
-                        [
-                          { key: "A", text: activeQuestion.option_a },
-                          { key: "B", text: activeQuestion.option_b },
-                          { key: "C", text: activeQuestion.option_c },
-                          { key: "D", text: activeQuestion.option_d },
-                          { key: "E", text: activeQuestion.option_e },
-                        ] as Array<{ key: OptionKey; text: string | null }>
-                      )
-                        .filter((o) => o.text)
-                        .map((opt) => {
-                          const isKey =
-                            session.status === "question_review" &&
-                            activeQuestion.question_answers?.correct_option ===
-                              opt.key;
-                          return (
-                            <div
-                              key={opt.key}
-                              className={`rounded-lg border px-3 py-2 text-xs sm:text-sm ${
-                                isKey
-                                  ? "border-emerald-400 bg-emerald-50 font-bold text-emerald-950"
-                                  : "border-slate-200 bg-slate-50/70 text-slate-700"
-                              }`}
-                            >
+                      {getQuestionOptions(activeQuestion).map((opt) => {
+                        const isKey =
+                          session.status === "question_review" &&
+                          activeQuestion.question_answers?.correct_option ===
+                            opt.key;
+                        return (
+                          <div
+                            key={opt.key}
+                            className={`space-y-2 rounded-lg border px-3 py-2 text-xs sm:text-sm ${
+                              isKey
+                                ? "border-emerald-400 bg-emerald-50 font-bold text-emerald-950"
+                                : "border-slate-200 bg-slate-50/70 text-slate-700"
+                            }`}
+                          >
+                            <div>
                               <span className="mr-1.5 font-bold">
                                 {opt.key}.
                               </span>
-                              {opt.text}
+                              {opt.text?.trim() ? (
+                                opt.text
+                              ) : (
+                                <span className="italic text-slate-400">
+                                  (Gambar)
+                                </span>
+                              )}
                             </div>
-                          );
-                        })}
+                            {opt.imageUrl && (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={opt.imageUrl}
+                                alt={`Gambar opsi ${opt.key}`}
+                                className="max-h-28 rounded-md border border-slate-200 bg-white object-contain"
+                              />
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
 
                     {session.status === "question_review" &&

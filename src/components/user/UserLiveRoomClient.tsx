@@ -13,9 +13,11 @@ import {
   Trophy,
   Users,
   XCircle,
+  ZoomIn,
 } from "lucide-react";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
+import { getQuestionOptions } from "@/lib/utils";
 import {
   getLiveParticipantPayloadAction,
   submitLiveAnswerAction,
@@ -658,31 +660,21 @@ export function UserLiveRoomClient({
             )}
 
             <div className="grid gap-3 sm:grid-cols-2">
-              {(
-                [
-                  { key: "A", text: activeQuestion.option_a },
-                  { key: "B", text: activeQuestion.option_b },
-                  { key: "C", text: activeQuestion.option_c },
-                  { key: "D", text: activeQuestion.option_d },
-                  { key: "E", text: activeQuestion.option_e },
-                ] as Array<{ key: OptionKey; text: string | null }>
-              )
-                .filter((opt) => opt.text)
-                .map((opt) => {
-                  const isPicked = activeDraftChoice === opt.key;
-                  const isKey = activeSolution?.correct_option === opt.key;
-                  const isWrongPicked =
-                    Boolean(activeSolution) && isPicked && !isKey;
+              {getQuestionOptions(activeQuestion).map((opt) => {
+                const isPicked = activeDraftChoice === opt.key;
+                const isKey = activeSolution?.correct_option === opt.key;
+                const isWrongPicked =
+                  Boolean(activeSolution) && isPicked && !isKey;
 
-                  return (
+                return (
+                  <div key={opt.key} className="relative">
                     <button
-                      key={opt.key}
                       type="button"
                       disabled={isTimeClosed}
                       onClick={() =>
                         handleSelectOption(activeQuestion.id, opt.key)
                       }
-                      className={`flex items-start gap-3 rounded-xl border p-4 text-left text-sm transition-colors cursor-pointer disabled:cursor-default ${
+                      className={`flex w-full items-start gap-3 rounded-xl border p-4 text-left text-sm transition-colors cursor-pointer disabled:cursor-default ${
                         isKey
                           ? "border-emerald-400 bg-emerald-50 font-semibold text-emerald-950"
                           : isWrongPicked
@@ -705,10 +697,35 @@ export function UserLiveRoomClient({
                       >
                         {opt.key}
                       </span>
-                      <span className="pt-0.5 leading-relaxed">{opt.text}</span>
+                      <div className="min-w-0 flex-1 space-y-2 pt-0.5">
+                        {opt.text?.trim() && (
+                          <p className="leading-relaxed">{opt.text}</p>
+                        )}
+                        {opt.imageUrl && (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={opt.imageUrl}
+                            alt={`Gambar opsi ${opt.key}`}
+                            className="max-h-40 rounded-lg border border-slate-200 bg-white object-contain"
+                          />
+                        )}
+                      </div>
                     </button>
-                  );
-                })}
+
+                    {opt.imageUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setZoomImageUrl(opt.imageUrl)}
+                        title={`Perbesar gambar opsi ${opt.key}`}
+                        className="absolute right-2.5 bottom-2.5 inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white/95 px-2 py-1 text-[11px] font-semibold text-slate-600 shadow-xs hover:bg-slate-50 cursor-pointer"
+                      >
+                        <ZoomIn className="h-3.5 w-3.5" />
+                        Perbesar
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
             </div>
 
             {session.status === "in_progress" &&

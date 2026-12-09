@@ -417,7 +417,7 @@ export async function getLiveParticipantPayloadAction(
       const { data: qData } = await admin
         .from("questions")
         .select(
-          "id, package_id, order_num, question_text, image_url, option_a, option_b, option_c, option_d, option_e, created_at"
+          "id, package_id, order_num, question_text, image_url, option_a, option_b, option_c, option_d, option_e, option_a_image_url, option_b_image_url, option_c_image_url, option_d_image_url, option_e_image_url, created_at"
         )
         .in("id", targetIds);
 

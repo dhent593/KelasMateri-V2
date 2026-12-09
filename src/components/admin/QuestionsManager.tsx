@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
+import { buildStorageFileName, getQuestionOptions } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -49,8 +50,51 @@ interface QuestionFormState {
   option_c: string;
   option_d: string;
   option_e: string;
+  option_a_image_url: string;
+  option_b_image_url: string;
+  option_c_image_url: string;
+  option_d_image_url: string;
+  option_e_image_url: string;
   correct_option: OptionKey;
   explanation: string;
+}
+
+const OPTION_FIELDS: Array<{
+  key: OptionKey;
+  textField: "option_a" | "option_b" | "option_c" | "option_d" | "option_e";
+  imageField:
+    | "option_a_image_url"
+    | "option_b_image_url"
+    | "option_c_image_url"
+    | "option_d_image_url"
+    | "option_e_image_url";
+  required: boolean;
+}> = [
+  { key: "A", textField: "option_a", imageField: "option_a_image_url", required: true },
+  { key: "B", textField: "option_b", imageField: "option_b_image_url", required: true },
+  { key: "C", textField: "option_c", imageField: "option_c_image_url", required: true },
+  { key: "D", textField: "option_d", imageField: "option_d_image_url", required: true },
+  { key: "E", textField: "option_e", imageField: "option_e_image_url", required: false },
+];
+
+function createEmptyFormState(orderNum: number): QuestionFormState {
+  return {
+    order_num: orderNum,
+    question_text: "",
+    image_url: "",
+    option_a: "",
+    option_b: "",
+    option_c: "",
+    option_d: "",
+    option_e: "",
+    option_a_image_url: "",
+    option_b_image_url: "",
+    option_c_image_url: "",
+    option_d_image_url: "",
+    option_e_image_url: "",
+    correct_option: "A",
+    explanation: "",
+  };
 }
 
 export function QuestionsManager({
@@ -63,6 +107,8 @@ export function QuestionsManager({
   const [modalOpen, setModalOpen] = React.useState(false);
   const [editingId, setEditingId] = React.useState<string | null>(null);
   const [uploadingImage, setUploadingImage] = React.useState(false);
+  const [uploadingOptionKey, setUploadingOptionKey] =
+    React.useState<OptionKey | null>(null);
   const [saving, setSaving] = React.useState(false);
   const [deletingId, setDeletingId] = React.useState<string | null>(null);
 
@@ -71,33 +117,13 @@ export function QuestionsManager({
       ? Math.max(...questions.map((q) => q.order_num)) + 1
       : 1;
 
-  const [form, setForm] = React.useState<QuestionFormState>({
-    order_num: nextOrder,
-    question_text: "",
-    image_url: "",
-    option_a: "",
-    option_b: "",
-    option_c: "",
-    option_d: "",
-    option_e: "",
-    correct_option: "A",
-    explanation: "",
-  });
+  const [form, setForm] = React.useState<QuestionFormState>(() =>
+    createEmptyFormState(nextOrder)
+  );
 
   function openCreateModal() {
     setEditingId(null);
-    setForm({
-      order_num: nextOrder,
-      question_text: "",
-      image_url: "",
-      option_a: "",
-      option_b: "",
-      option_c: "",
-      option_d: "",
-      option_e: "",
-      correct_option: "A",
-      explanation: "",
-    });
+    setForm(createEmptyFormState(nextOrder));
     setModalOpen(true);
   }
 
@@ -112,49 +138,94 @@ export function QuestionsManager({
       option_c: q.option_c,
       option_d: q.option_d,
       option_e: q.option_e || "",
+      option_a_image_url: q.option_a_image_url || "",
+      option_b_image_url: q.option_b_image_url || "",
+      option_c_image_url: q.option_c_image_url || "",
+      option_d_image_url: q.option_d_image_url || "",
+      option_e_image_url: q.option_e_image_url || "",
       correct_option: q.question_answers?.correct_option || "A",
       explanation: q.question_answers?.explanation || "",
     });
     setModalOpen(true);
   }
 
-  async function handleImageUpload(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
+  async function uploadImageToStorage(
+    file: File,
+    filePrefix: string
+  ): Promise<string | null> {
     if (!file.type.startsWith("image/")) {
       toast.error("File harus berupa gambar (PNG/JPG/WEBP).");
-      return;
+      return null;
     }
     if (file.size > 3 * 1024 * 1024) {
-      toast.error("Ukuran gambar soal maksimal 3MB.");
-      return;
+      toast.error("Ukuran gambar maksimal 3MB.");
+      return null;
     }
+
+    const supabase = createClient();
+    const ext = file.name.split(".").pop() || "png";
+    const filePath = `${pkg.id}/${filePrefix}-${buildStorageFileName(ext)}`;
+
+    const { error } = await supabase.storage
+      .from("question-images")
+      .upload(filePath, file, { upsert: true });
+
+    if (error) throw error;
+
+    const { data: pub } = supabase.storage
+      .from("question-images")
+      .getPublicUrl(filePath);
+
+    return pub.publicUrl;
+  }
+
+  async function handleImageUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
 
     setUploadingImage(true);
     try {
-      const supabase = createClient();
-      const ext = file.name.split(".").pop() || "png";
-      const filePath = `${pkg.id}/q-${Date.now()}.${ext}`;
-
-      const { error } = await supabase.storage
-        .from("question-images")
-        .upload(filePath, file, { upsert: true });
-
-      if (error) throw error;
-
-      const { data: pub } = supabase.storage
-        .from("question-images")
-        .getPublicUrl(filePath);
-
-      setForm((prev) => ({ ...prev, image_url: pub.publicUrl }));
-      toast.success("Gambar soal berhasil diunggah.");
+      const publicUrl = await uploadImageToStorage(file, "q");
+      if (publicUrl) {
+        setForm((prev) => ({ ...prev, image_url: publicUrl }));
+        toast.success("Gambar soal berhasil diunggah.");
+      }
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : "Gagal mengunggah gambar soal."
       );
     } finally {
       setUploadingImage(false);
+    }
+  }
+
+  async function handleOptionImageUpload(
+    optionMeta: (typeof OPTION_FIELDS)[number],
+    e: React.ChangeEvent<HTMLInputElement>
+  ) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    setUploadingOptionKey(optionMeta.key);
+    try {
+      const publicUrl = await uploadImageToStorage(
+        file,
+        `opt-${optionMeta.key.toLowerCase()}`
+      );
+      if (publicUrl) {
+        setForm((prev) => ({ ...prev, [optionMeta.imageField]: publicUrl }));
+        toast.success(`Gambar Opsi ${optionMeta.key} berhasil diunggah.`);
+      }
+    } catch (err) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : `Gagal mengunggah gambar Opsi ${optionMeta.key}.`
+      );
+    } finally {
+      setUploadingOptionKey(null);
     }
   }
 
@@ -165,16 +236,22 @@ export function QuestionsManager({
       toast.error("Teks pertanyaan wajib diisi.");
       return;
     }
-    if (
-      !form.option_a.trim() ||
-      !form.option_b.trim() ||
-      !form.option_c.trim() ||
-      !form.option_d.trim()
-    ) {
-      toast.error("Opsi A, B, C, dan D wajib diisi.");
-      return;
+
+    for (const opt of OPTION_FIELDS) {
+      const hasText = Boolean(form[opt.textField].trim());
+      const hasImage = Boolean(form[opt.imageField].trim());
+      if (opt.required && !hasText && !hasImage) {
+        toast.error(
+          `Opsi ${opt.key} wajib diisi (minimal teks atau gambar opsi).`
+        );
+        return;
+      }
     }
-    if (form.correct_option === "E" && !form.option_e.trim()) {
+
+    const hasOptionE = Boolean(
+      form.option_e.trim() || form.option_e_image_url.trim()
+    );
+    if (form.correct_option === "E" && !hasOptionE) {
       toast.error("Kunci jawaban E tidak valid jika Opsi E dikosongkan.");
       return;
     }
@@ -182,6 +259,8 @@ export function QuestionsManager({
     setSaving(true);
     try {
       const supabase = createClient();
+      const optionEText = form.option_e.trim();
+      const optionEImage = form.option_e_image_url.trim();
       const questionPayload = {
         package_id: pkg.id,
         order_num: Math.max(1, Number(form.order_num) || 1),
@@ -191,7 +270,12 @@ export function QuestionsManager({
         option_b: form.option_b.trim(),
         option_c: form.option_c.trim(),
         option_d: form.option_d.trim(),
-        option_e: form.option_e.trim() || null,
+        option_e: optionEText || null,
+        option_a_image_url: form.option_a_image_url.trim() || null,
+        option_b_image_url: form.option_b_image_url.trim() || null,
+        option_c_image_url: form.option_c_image_url.trim() || null,
+        option_d_image_url: form.option_d_image_url.trim() || null,
+        option_e_image_url: optionEImage || null,
       };
 
       let savedQuestionId = editingId;
@@ -337,13 +421,8 @@ export function QuestionsManager({
         <div className="space-y-4">
           {questions.map((q) => {
             const answer = q.question_answers;
-            const options: Array<{ key: OptionKey; text: string | null }> = [
-              { key: "A", text: q.option_a },
-              { key: "B", text: q.option_b },
-              { key: "C", text: q.option_c },
-              { key: "D", text: q.option_d },
-              { key: "E", text: q.option_e },
-            ];
+            const options = getQuestionOptions(q);
+            const hasOptionE = options.some((opt) => opt.key === "E");
 
             return (
               <Card key={q.id}>
@@ -356,7 +435,7 @@ export function QuestionsManager({
                           Kunci: {answer.correct_option}
                         </Badge>
                       )}
-                      {!q.option_e && (
+                      {!hasOptionE && (
                         <Badge variant="secondary">4 Opsi (A–D)</Badge>
                       )}
                     </div>
@@ -403,24 +482,38 @@ export function QuestionsManager({
                   )}
 
                   <div className="grid gap-2 sm:grid-cols-2">
-                    {options
-                      .filter((opt) => opt.text !== null && opt.text !== "")
-                      .map((opt) => {
-                        const isCorrect = answer?.correct_option === opt.key;
-                        return (
-                          <div
-                            key={opt.key}
-                            className={`rounded-lg border px-3 py-2 text-xs sm:text-sm ${
-                              isCorrect
-                                ? "border-emerald-300 bg-emerald-50 font-semibold text-emerald-950"
-                                : "border-slate-200 bg-slate-50/50 text-slate-700"
-                            }`}
-                          >
+                    {options.map((opt) => {
+                      const isCorrect = answer?.correct_option === opt.key;
+                      return (
+                        <div
+                          key={opt.key}
+                          className={`space-y-2 rounded-lg border px-3 py-2 text-xs sm:text-sm ${
+                            isCorrect
+                              ? "border-emerald-300 bg-emerald-50 font-semibold text-emerald-950"
+                              : "border-slate-200 bg-slate-50/50 text-slate-700"
+                          }`}
+                        >
+                          <div>
                             <span className="mr-1.5 font-bold">{opt.key}.</span>
-                            {opt.text}
+                            {opt.text?.trim() ? (
+                              opt.text
+                            ) : (
+                              <span className="italic text-slate-400">
+                                (Gambar)
+                              </span>
+                            )}
                           </div>
-                        );
-                      })}
+                          {opt.imageUrl && (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={opt.imageUrl}
+                              alt={`Gambar opsi ${opt.key}`}
+                              className="max-h-28 rounded-md border border-slate-200 bg-white object-contain"
+                            />
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
 
                   {answer?.explanation && (
@@ -451,7 +544,8 @@ export function QuestionsManager({
               {editingId ? "Edit Butir Soal" : "Tambah Soal Baru"}
             </DialogTitle>
             <DialogDescription>
-              Isi opsi A–D (opsi E boleh dikosongkan jika soal hanya 4 pilihan).
+              Isi opsi A–D (teks atau gambar). Opsi E boleh dikosongkan jika
+              soal hanya 4 pilihan.
             </DialogDescription>
           </DialogHeader>
 
@@ -558,61 +652,85 @@ export function QuestionsManager({
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1">
-                <Label htmlFor="option_a">Opsi A *</Label>
-                <Input
-                  id="option_a"
-                  value={form.option_a}
-                  onChange={(e) =>
-                    setForm((prev) => ({ ...prev, option_a: e.target.value }))
-                  }
-                  required
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="option_b">Opsi B *</Label>
-                <Input
-                  id="option_b"
-                  value={form.option_b}
-                  onChange={(e) =>
-                    setForm((prev) => ({ ...prev, option_b: e.target.value }))
-                  }
-                  required
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="option_c">Opsi C *</Label>
-                <Input
-                  id="option_c"
-                  value={form.option_c}
-                  onChange={(e) =>
-                    setForm((prev) => ({ ...prev, option_c: e.target.value }))
-                  }
-                  required
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="option_d">Opsi D *</Label>
-                <Input
-                  id="option_d"
-                  value={form.option_d}
-                  onChange={(e) =>
-                    setForm((prev) => ({ ...prev, option_d: e.target.value }))
-                  }
-                  required
-                />
-              </div>
-              <div className="space-y-1 sm:col-span-2">
-                <Label htmlFor="option_e">Opsi E (Opsional)</Label>
-                <Input
-                  id="option_e"
-                  placeholder="Kosongkan jika soal hanya A sampai D"
-                  value={form.option_e}
-                  onChange={(e) =>
-                    setForm((prev) => ({ ...prev, option_e: e.target.value }))
-                  }
-                />
-              </div>
+              {OPTION_FIELDS.map((opt) => {
+                const imgUrl = form[opt.imageField];
+                const isUploading = uploadingOptionKey === opt.key;
+                return (
+                  <div
+                    key={opt.key}
+                    className={`space-y-2 rounded-lg border border-slate-200 bg-slate-50/50 p-3 ${
+                      !opt.required ? "sm:col-span-2" : ""
+                    }`}
+                  >
+                    <Label htmlFor={opt.textField}>
+                      Opsi {opt.key}{" "}
+                      {opt.required ? "* (Teks atau Gambar)" : "(Opsional)"}
+                    </Label>
+                    <Input
+                      id={opt.textField}
+                      placeholder={
+                        opt.required
+                          ? `Teks opsi ${opt.key} (kosongkan jika hanya gambar)`
+                          : "Kosongkan jika soal hanya A sampai D"
+                      }
+                      value={form[opt.textField]}
+                      onChange={(e) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          [opt.textField]: e.target.value,
+                        }))
+                      }
+                    />
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                        {isUploading ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <ImagePlus className="h-3.5 w-3.5 text-[#1D63EC]" />
+                        )}
+                        <span>
+                          {imgUrl ? "Ganti Gambar" : "Upload Gambar"}
+                        </span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          disabled={isUploading}
+                          onChange={(e) => handleOptionImageUpload(opt, e)}
+                          className="hidden"
+                        />
+                      </label>
+
+                      {imgUrl && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() =>
+                            setForm((prev) => ({
+                              ...prev,
+                              [opt.imageField]: "",
+                            }))
+                          }
+                          className="h-7 px-2 text-xs text-red-600"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                          Hapus
+                        </Button>
+                      )}
+                    </div>
+
+                    {imgUrl && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={imgUrl}
+                        alt={`Preview opsi ${opt.key}`}
+                        className="max-h-24 rounded-md border border-slate-200 bg-white object-contain"
+                      />
+                    )}
+                  </div>
+                );
+              })}
             </div>
 
             <div className="space-y-1.5">

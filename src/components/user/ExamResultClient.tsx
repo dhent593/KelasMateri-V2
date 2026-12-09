@@ -13,10 +13,9 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { formatDateTimeID } from "@/lib/utils";
+import { formatDateTimeID, getQuestionOptions } from "@/lib/utils";
 import type {
   ExamAttempt,
-  OptionKey,
   Package,
   QuestionWithAnswer,
 } from "@/types/database";
@@ -176,13 +175,7 @@ export function ExamResultClient({
           const correctOption = q.question_answers?.correct_option;
           const explanation = q.question_answers?.explanation || "";
           const isCorrect = Boolean(correctOption && userChoice === correctOption);
-          const options: Array<{ key: OptionKey; text: string | null }> = [
-            { key: "A", text: q.option_a },
-            { key: "B", text: q.option_b },
-            { key: "C", text: q.option_c },
-            { key: "D", text: q.option_d },
-            { key: "E", text: q.option_e },
-          ];
+          const options = getQuestionOptions(q);
 
           return (
             <Card key={q.id}>
@@ -228,27 +221,41 @@ export function ExamResultClient({
                 )}
 
                 <div className="grid gap-2 sm:grid-cols-2">
-                  {options
-                    .filter((opt) => opt.text !== null && opt.text !== "")
-                    .map((opt) => {
-                      const isKey = opt.key === correctOption;
-                      const isWrongPicked = opt.key === userChoice && !isKey;
-                      return (
-                        <div
-                          key={opt.key}
-                          className={`rounded-lg border px-3 py-2 text-xs sm:text-sm ${
-                            isKey
-                              ? "border-emerald-300 bg-emerald-50 font-semibold text-emerald-950"
-                              : isWrongPicked
-                              ? "border-red-300 bg-red-50 text-red-900"
-                              : "border-slate-200 bg-slate-50/50 text-slate-700"
-                          }`}
-                        >
+                  {options.map((opt) => {
+                    const isKey = opt.key === correctOption;
+                    const isWrongPicked = opt.key === userChoice && !isKey;
+                    return (
+                      <div
+                        key={opt.key}
+                        className={`space-y-2 rounded-lg border px-3 py-2 text-xs sm:text-sm ${
+                          isKey
+                            ? "border-emerald-300 bg-emerald-50 font-semibold text-emerald-950"
+                            : isWrongPicked
+                            ? "border-red-300 bg-red-50 text-red-900"
+                            : "border-slate-200 bg-slate-50/50 text-slate-700"
+                        }`}
+                      >
+                        <div>
                           <span className="mr-1.5 font-bold">{opt.key}.</span>
-                          {opt.text}
+                          {opt.text?.trim() ? (
+                            opt.text
+                          ) : (
+                            <span className="italic text-slate-400">
+                              (Gambar)
+                            </span>
+                          )}
                         </div>
-                      );
-                    })}
+                        {opt.imageUrl && (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={opt.imageUrl}
+                            alt={`Gambar opsi ${opt.key}`}
+                            className="max-h-32 rounded-md border border-slate-200 bg-white object-contain"
+                          />
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
 
                 <div className="rounded-lg border border-blue-100 bg-blue-50/70 p-3.5 text-xs leading-relaxed text-slate-700 sm:text-sm">

@@ -13,8 +13,10 @@ import {
   Loader2,
   Send,
   XCircle,
+  ZoomIn,
 } from "lucide-react";
 import { toast } from "sonner";
+import { getQuestionOptions } from "@/lib/utils";
 import {
   checkPracticeAnswerAction,
   saveExamDraftAction,
@@ -182,13 +184,7 @@ export function CatExamClient({
     return null;
   }
 
-  const options: Array<{ key: OptionKey; text: string | null }> = [
-    { key: "A", text: currentQuestion.option_a },
-    { key: "B", text: currentQuestion.option_b },
-    { key: "C", text: currentQuestion.option_c },
-    { key: "D", text: currentQuestion.option_d },
-    { key: "E", text: currentQuestion.option_e },
-  ];
+  const options = getQuestionOptions(currentQuestion);
 
   const selectedOption = answers[currentQuestion.id];
   const practiceReveal = revealed[currentQuestion.id];
@@ -290,18 +286,16 @@ export function CatExamClient({
 
               {/* Options */}
               <div className="space-y-2.5 pt-1">
-                {options
-                  .filter((opt) => opt.text !== null && opt.text !== "")
-                  .map((opt) => {
-                    const isPicked = selectedOption === opt.key;
-                    const isCorrectRevealed =
-                      practiceReveal?.correct_option === opt.key;
-                    const isWrongPicked =
-                      Boolean(practiceReveal) && isPicked && !isCorrectRevealed;
+                {options.map((opt) => {
+                  const isPicked = selectedOption === opt.key;
+                  const isCorrectRevealed =
+                    practiceReveal?.correct_option === opt.key;
+                  const isWrongPicked =
+                    Boolean(practiceReveal) && isPicked && !isCorrectRevealed;
 
-                    return (
+                  return (
+                    <div key={opt.key} className="relative">
                       <button
-                        key={opt.key}
                         type="button"
                         onClick={() =>
                           selectOption(currentQuestion.id, opt.key)
@@ -329,12 +323,35 @@ export function CatExamClient({
                         >
                           {opt.key}
                         </span>
-                        <span className="pt-0.5 leading-relaxed">
-                          {opt.text}
-                        </span>
+                        <div className="min-w-0 flex-1 space-y-2 pt-0.5">
+                          {opt.text?.trim() && (
+                            <p className="leading-relaxed">{opt.text}</p>
+                          )}
+                          {opt.imageUrl && (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={opt.imageUrl}
+                              alt={`Gambar opsi ${opt.key}`}
+                              className="max-h-44 rounded-lg border border-slate-200 bg-white object-contain"
+                            />
+                          )}
+                        </div>
                       </button>
-                    );
-                  })}
+
+                      {opt.imageUrl && (
+                        <button
+                          type="button"
+                          onClick={() => setZoomImageUrl(opt.imageUrl)}
+                          title={`Perbesar gambar opsi ${opt.key}`}
+                          className="absolute right-2.5 bottom-2.5 inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white/95 px-2 py-1 text-[11px] font-semibold text-slate-600 shadow-xs hover:bg-slate-50 cursor-pointer"
+                        >
+                          <ZoomIn className="h-3.5 w-3.5" />
+                          Perbesar
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
 
               {/* Latihan Mode: Check Answer Button & Instant Explanation */}

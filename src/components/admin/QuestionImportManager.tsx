@@ -34,6 +34,11 @@ interface ParsedRow {
   option_c: string;
   option_d: string;
   option_e: string | null;
+  option_a_image_url: string | null;
+  option_b_image_url: string | null;
+  option_c_image_url: string | null;
+  option_d_image_url: string | null;
+  option_e_image_url: string | null;
   correct_option: OptionKey | "";
   explanation: string;
   image_url: string | null;
@@ -68,6 +73,32 @@ function mapRawRow(
   const option_e_raw = normalized["opsi_e"] || normalized["e"] || "";
   const option_e = option_e_raw ? option_e_raw : null;
 
+  const option_a_image_url =
+    normalized["opsi_a_image"] ||
+    normalized["option_a_image_url"] ||
+    normalized["gambar_a"] ||
+    null;
+  const option_b_image_url =
+    normalized["opsi_b_image"] ||
+    normalized["option_b_image_url"] ||
+    normalized["gambar_b"] ||
+    null;
+  const option_c_image_url =
+    normalized["opsi_c_image"] ||
+    normalized["option_c_image_url"] ||
+    normalized["gambar_c"] ||
+    null;
+  const option_d_image_url =
+    normalized["opsi_d_image"] ||
+    normalized["option_d_image_url"] ||
+    normalized["gambar_d"] ||
+    null;
+  const option_e_image_url =
+    normalized["opsi_e_image"] ||
+    normalized["option_e_image_url"] ||
+    normalized["gambar_e"] ||
+    null;
+
   const kunciRaw = (
     normalized["kunci"] ||
     normalized["kunci_jawaban"] ||
@@ -85,15 +116,15 @@ function mapRawRow(
 
   const errors: string[] = [];
   if (!question_text) errors.push("Pertanyaan kosong");
-  if (!option_a) errors.push("Opsi A kosong");
-  if (!option_b) errors.push("Opsi B kosong");
-  if (!option_c) errors.push("Opsi C kosong");
-  if (!option_d) errors.push("Opsi D kosong");
+  if (!option_a && !option_a_image_url) errors.push("Opsi A kosong");
+  if (!option_b && !option_b_image_url) errors.push("Opsi B kosong");
+  if (!option_c && !option_c_image_url) errors.push("Opsi C kosong");
+  if (!option_d && !option_d_image_url) errors.push("Opsi D kosong");
 
   const validKeys = ["A", "B", "C", "D", "E"];
   if (!validKeys.includes(kunciRaw)) {
     errors.push("Kunci harus A, B, C, D, atau E");
-  } else if (kunciRaw === "E" && !option_e) {
+  } else if (kunciRaw === "E" && !option_e && !option_e_image_url) {
     errors.push("Kunci E tidak valid karena Opsi E kosong");
   }
 
@@ -105,6 +136,11 @@ function mapRawRow(
     option_c,
     option_d,
     option_e,
+    option_a_image_url,
+    option_b_image_url,
+    option_c_image_url,
+    option_d_image_url,
+    option_e_image_url,
     correct_option: validKeys.includes(kunciRaw)
       ? (kunciRaw as OptionKey)
       : "",
@@ -141,6 +177,11 @@ export function QuestionImportManager({
         pembahasan:
           "Ibu Kota Nusantara (IKN) terletak di sebagian wilayah Kabupaten Penajam Paser Utara dan Kutai Kartanegara, Kalimantan Timur.",
         image_url: "",
+        opsi_a_image: "",
+        opsi_b_image: "",
+        opsi_c_image: "",
+        opsi_d_image: "",
+        opsi_e_image: "",
       },
       {
         pertanyaan: "Hasil dari 15 x 4 + 12 adalah...",
@@ -152,6 +193,11 @@ export function QuestionImportManager({
         kunci: "B",
         pembahasan: "Perkalian dikerjakan dahulu: (15 x 4) + 12 = 60 + 12 = 72.",
         image_url: "",
+        opsi_a_image: "",
+        opsi_b_image: "",
+        opsi_c_image: "",
+        opsi_d_image: "",
+        opsi_e_image: "",
       },
     ];
 
@@ -241,6 +287,11 @@ export function QuestionImportManager({
         option_c: r.option_c,
         option_d: r.option_d,
         option_e: r.option_e,
+        option_a_image_url: r.option_a_image_url,
+        option_b_image_url: r.option_b_image_url,
+        option_c_image_url: r.option_c_image_url,
+        option_d_image_url: r.option_d_image_url,
+        option_e_image_url: r.option_e_image_url,
       }));
 
       const { data: insertedQuestions, error: insertError } = await supabase
@@ -342,7 +393,8 @@ export function QuestionImportManager({
             </p>
             <p className="mt-1 text-xs text-slate-500">
               Kolom baku: pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, opsi_e
-              (opsional), kunci, pembahasan, image_url (opsional)
+              (opsional), kunci, pembahasan, image_url (opsional),
+              opsi_a_image s.d. opsi_e_image (opsional)
             </p>
             <input
               type="file"
@@ -421,11 +473,23 @@ export function QuestionImportManager({
                           </p>
                         </td>
                         <td className="px-4 py-3 text-xs text-slate-600">
-                          <div>A: {row.option_a || "-"}</div>
-                          <div>B: {row.option_b || "-"}</div>
-                          <div>C: {row.option_c || "-"}</div>
-                          <div>D: {row.option_d || "-"}</div>
-                          {row.option_e && <div>E: {row.option_e}</div>}
+                          <div>
+                            A: {row.option_a || (row.option_a_image_url ? "[Gambar]" : "-")}
+                          </div>
+                          <div>
+                            B: {row.option_b || (row.option_b_image_url ? "[Gambar]" : "-")}
+                          </div>
+                          <div>
+                            C: {row.option_c || (row.option_c_image_url ? "[Gambar]" : "-")}
+                          </div>
+                          <div>
+                            D: {row.option_d || (row.option_d_image_url ? "[Gambar]" : "-")}
+                          </div>
+                          {(row.option_e || row.option_e_image_url) && (
+                            <div>
+                              E: {row.option_e || "[Gambar]"}
+                            </div>
+                          )}
                         </td>
                         <td className="px-4 py-3">
                           <Badge variant={hasError ? "destructive" : "default"}>

@@ -1,5 +1,41 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
+import type { OptionKey, Question } from "@/types/database";
+
+export interface QuestionOptionItem {
+  key: OptionKey;
+  text: string | null;
+  imageUrl: string | null;
+}
+
+/**
+ * Mengekstrak opsi pilihan ganda (A-E) dari sebuah soal dan menyaring opsi
+ * kosong (opsi E hanya disertakan jika teks atau gambarnya terisi).
+ */
+export function getQuestionOptions(
+  q: Pick<
+    Question,
+    | "option_a"
+    | "option_b"
+    | "option_c"
+    | "option_d"
+    | "option_e"
+    | "option_a_image_url"
+    | "option_b_image_url"
+    | "option_c_image_url"
+    | "option_d_image_url"
+    | "option_e_image_url"
+  >
+): QuestionOptionItem[] {
+  const all: QuestionOptionItem[] = [
+    { key: "A", text: q.option_a, imageUrl: q.option_a_image_url ?? null },
+    { key: "B", text: q.option_b, imageUrl: q.option_b_image_url ?? null },
+    { key: "C", text: q.option_c, imageUrl: q.option_c_image_url ?? null },
+    { key: "D", text: q.option_d, imageUrl: q.option_d_image_url ?? null },
+    { key: "E", text: q.option_e, imageUrl: q.option_e_image_url ?? null },
+  ];
+  return all.filter((opt) => Boolean(opt.text?.trim() || opt.imageUrl));
+}
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));

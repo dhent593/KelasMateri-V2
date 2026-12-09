@@ -39,6 +39,11 @@ export interface Question {
   option_c: string;
   option_d: string;
   option_e: string | null;
+  option_a_image_url: string | null;
+  option_b_image_url: string | null;
+  option_c_image_url: string | null;
+  option_d_image_url: string | null;
+  option_e_image_url: string | null;
   created_at: string;
 }
 
